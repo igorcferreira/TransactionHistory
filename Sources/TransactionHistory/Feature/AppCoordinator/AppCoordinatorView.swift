@@ -70,10 +70,12 @@ public struct AppCoordinatorView: View {
     private var sideBySideContent: some View {
         if #available(anyAppleOS 27.1, *) {
             ArrangementView {
-                SpendingCoordinatorView()
-            } secondary: {
                 TransactionCoordinatorView()
+            } secondary: {
+                SpendingCoordinatorView()
+                    .splitArrangementLayoutRatio(0.3)
             }
+            .arrangementViewStyle(.split.axes(.horizontal))
         } else {
             tabbedContent
         }
