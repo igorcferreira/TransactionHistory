@@ -3,6 +3,13 @@
 
 import PackageDescription
 
+// Shared compiler settings, mirroring the app target's build configuration.
+// Swift 6 language mode (pinned via `swiftLanguageModes` below) already
+// enforces complete strict concurrency checking, so only warnings need escalating.
+let strictSwiftSettings: [SwiftSetting] = [
+    .treatAllWarnings(as: .error)
+]
+
 let package = Package(
     name: "TransactionHistory",
     platforms: [
@@ -30,14 +37,18 @@ let package = Package(
                 .product(name: "Logging", package: "swift-log"),
                 .product(name: "Metrics", package: "swift-metrics"),
                 .product(name: "Scout", package: "scout")
-            ]
+            ],
+            swiftSettings: strictSwiftSettings
         ),
         .testTarget(
             name: "TransactionHistoryTests",
             dependencies: [
                 .byName(name: "TransactionHistory"),
                 .product(name: "ViewInspector", package: "ViewInspector")
-            ]
+            ],
+            swiftSettings: strictSwiftSettings
         ),
-    ]
+    ],
+    // Pin Swift 6 mode explicitly: complete strict concurrency, violations as errors.
+    swiftLanguageModes: [.v6]
 )
