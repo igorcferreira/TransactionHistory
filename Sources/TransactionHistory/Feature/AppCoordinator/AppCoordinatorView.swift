@@ -15,6 +15,7 @@ public struct AppCoordinatorView: View {
     @Environment(\.notificationRouter) private var notificationRouter
     @Environment(\.modelContext) private var modelContext
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
+    @Environment(\.transactionHistoryLogger) private var logger
     @State private var viewModel = AppCoordinatorViewModel()
 
     public init() {}
@@ -44,7 +45,7 @@ public struct AppCoordinatorView: View {
             }
         }
     }
-    
+
     @ViewBuilder
     private var mainContent: some View {
         if horizontalSizeClass == .compact {
@@ -53,7 +54,7 @@ public struct AppCoordinatorView: View {
             sideBySideContent
         }
     }
-    
+
     @ViewBuilder
     private var tabbedContent: some View {
         TabView(selection: $viewModel.selectedTab) {
@@ -61,23 +62,32 @@ public struct AppCoordinatorView: View {
                 TransactionCoordinatorView()
             }
             Tab("Spending", systemImage: "chart.pie", value: .spending) {
-                SpendingCoordinatorView()
+                spendingContent
             }
         }
     }
-    
+
     @ViewBuilder
     private var sideBySideContent: some View {
         if #available(anyAppleOS 27.1, *) {
             ArrangementView {
                 TransactionCoordinatorView()
             } secondary: {
-                SpendingCoordinatorView()
+                spendingContent
                     .splitArrangementLayoutRatio(0.3)
             }
             .arrangementViewStyle(.split.axes(.horizontal))
         } else {
             tabbedContent
+        }
+    }
+
+    /// Spending chart hosted directly by the app coordinator.
+    /// The NavigationStack lives here (a coordinator) so the chart's navigation title is displayed.
+    private var spendingContent: some View {
+        NavigationStack {
+            SpendingChartView()
+                .transactionHistoryLogger(logger.scoped("feature.spendingChart"))
         }
     }
 }
