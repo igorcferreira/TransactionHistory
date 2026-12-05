@@ -7,6 +7,7 @@
 
 import SwiftData
 import SwiftUI
+import Logging
 
 /// Root coordinator that hosts a TabView with domain-specific coordinators.
 /// Gates the main UI behind a one-time onboarding flow.
