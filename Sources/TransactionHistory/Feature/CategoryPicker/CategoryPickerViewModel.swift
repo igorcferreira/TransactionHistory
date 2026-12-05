@@ -104,6 +104,6 @@ final class CategoryPickerViewModel {
     }
 
     func displayName(for category: EntryCategory) -> String {
-        .init(localized: .init(stringLiteral: category.rawValue.capitalized))
+        String(localized: category.displayName)
     }
 }

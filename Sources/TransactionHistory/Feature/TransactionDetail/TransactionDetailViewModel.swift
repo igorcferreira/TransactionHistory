@@ -49,7 +49,7 @@ final class TransactionDetailViewModel {
     /// Maps an `EntryCategory` to a user-facing localised string.
     /// The View must call this instead of formatting the enum itself.
     func displayName(for category: EntryCategory) -> String {
-        .init(localized: .init(stringLiteral: category.rawValue.capitalized))
+        String(localized: category.displayName)
     }
 
     /// Locale-formatted currency string delegated to the model.

@@ -11,7 +11,12 @@ extension EntryCategory: AppEnum {
     public static let typeDisplayRepresentation: TypeDisplayRepresentation = "Category"
     public static var caseDisplayRepresentations: [EntryCategory: DisplayRepresentation] {
         [
-            .food: "Food & Drink",
+            .coffee: "Coffee",
+            .lunch: "Lunch",
+            // Synonyms keep matching the legacy "Food & Drink" category used by Apple Wallet automations.
+            .eatingOut: DisplayRepresentation(title: "Eating Out", synonyms: ["Food & Drink", "Dinner"]),
+            .drinks: DisplayRepresentation(title: "Drinks", synonyms: ["Pub", "Bar"]),
+            .food: DisplayRepresentation(title: "Groceries", synonyms: ["Food", "Supermarket"]),
             .shopping: "Shopping",
             .travel: "Travel",
             .services: "Services",
