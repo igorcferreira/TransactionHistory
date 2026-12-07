@@ -112,7 +112,7 @@ private struct SpendingChartContent: View {
                 angle: .value("Amount", item.total),
                 angularInset: 1.5
             )
-            .foregroundStyle(by: .value("Category", item.category.rawValue))
+            .foregroundStyle(by: .value("Category", item.displayName))
         }
         .frame(height: 300)
     }
@@ -121,7 +121,7 @@ private struct SpendingChartContent: View {
         VStack(spacing: 0) {
             ForEach(viewModel.categoryTotals) { item in
                 HStack {
-                    Text(item.category.rawValue)
+                    Text(item.displayName)
                     Spacer()
                     Text(item.formattedPercentage)
                         .foregroundStyle(.secondary)

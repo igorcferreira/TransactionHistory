@@ -65,6 +65,12 @@ final class SpendingChartViewModel {
         let total: Double
         let percentage: Double
 
+        /// User-facing category name, matching the labels used on the
+        /// category picker and transaction detail screens.
+        var displayName: String {
+            String(localized: category.displayName)
+        }
+
         /// Locale-formatted currency string (e.g. "€42.50").
         var formattedTotal: String {
             total.formatted(.currency(code: currency))

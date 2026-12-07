@@ -336,4 +336,28 @@ struct SpendingChartViewModelTests {
         #expect(viewModel.categoryTotals[0].currency == "USD")
         #expect(viewModel.categoryTotals[0].total == 30.0)
     }
+
+    @Test("category totals use the same display name as the category picker and details")
+    @MainActor
+    func categoryTotalsUseDisplayName() throws {
+        // GIVEN transactions in categories whose display name differs from the raw value
+        let container = try Self.makeContainer()
+        let context = ModelContext(container)
+        _ = Self.makeTransaction(amount: 20.0, category: .eatingOut, in: context)
+        _ = Self.makeTransaction(amount: 10.0, category: .food, in: context)
+        try context.save()
+
+        let transactions = try context.fetch(FetchDescriptor<CardTransaction>())
+        let viewModel = SpendingChartViewModel()
+
+        // WHEN aggregating
+        viewModel.aggregate(transactions: transactions)
+
+        // THEN each total exposes the user-facing name, not the persisted raw value
+        let names = viewModel.categoryTotals.map(\.displayName)
+        #expect(names == ["Eating Out", "Groceries"])
+        for total in viewModel.categoryTotals {
+            #expect(total.displayName == String(localized: total.category.displayName))
+        }
+    }
 }

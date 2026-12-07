@@ -49,7 +49,7 @@ struct CreateTransactionView: View {
                 TextField("Card", text: $viewModel.card)
                 Picker("Category", selection: $viewModel.category) {
                     ForEach(EntryCategory.allCases, id: \.self) { cat in
-                        Text(cat.rawValue).tag(cat)
+                        Text(cat.displayName).tag(cat)
                     }
                 }
                 Toggle("Custom Date", isOn: $useCustomDate)
