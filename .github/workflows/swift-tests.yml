@@ -68,5 +68,4 @@ jobs:
           (cd App ; xcodebuild test -configuration Debug \
             -scheme 'TransactionHistoryApp' \
             -destination 'platform=iOS Simulator,OS=latest,arch=arm64,name=iPhone 17' \
-            -only-testing:TransactionHistoryAppTests \
-            SWIFT_SUPPRESS_WARNINGS=NO)
+            -only-testing:TransactionHistoryAppTests)
