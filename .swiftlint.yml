@@ -1,3 +1,7 @@
+# Report every violation as an error: `swiftlint lint` exits non-zero and the
+# app's SwiftLint build phase fails, matching the compiler's warnings-as-errors.
+strict: true
+
 excluded:
   - .build
   - .swiftpm
