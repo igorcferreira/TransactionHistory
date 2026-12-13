@@ -158,6 +158,8 @@ private struct SpendingChartContent: View {
                         .foregroundStyle(.secondary)
                     Text(item.formattedTotal)
                         .monospacedDigit()
+                        // Stable handle for UI tests, e.g. "spendingChart.total.travel".
+                        .accessibilityIdentifier("spendingChart.total.\(item.category)")
                 }
                 .padding(.vertical, 8)
                 Divider()
