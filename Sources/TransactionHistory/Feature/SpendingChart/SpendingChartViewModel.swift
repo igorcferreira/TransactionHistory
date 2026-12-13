@@ -195,7 +195,7 @@ final class SpendingChartViewModel {
         buildTotals(from: byCurrency)
     }
 
-    /// Generates a summary of `month`, compared with the month before it.
+    /// Generates a summary of `month` in the selected currency, compared with the month before it.
     ///
     /// Cached summaries are shown immediately; otherwise a loading state is shown while generating.
     /// Failures hide the summary card instead of showing an error: the summary is
@@ -207,8 +207,14 @@ final class SpendingChartViewModel {
         }
         let period = SummaryPeriod(current: month.dateInterval, previous: month.previous().dateInterval)
         let periodName = month.displayTitle
+        // Summarise only the currency shown in the chart (the most used one before aggregation).
+        let currency = selectedCurrency.isEmpty ? nil : selectedCurrency
         guard
-            let statistics = try? await summaryService.statistics(for: period, container: container),
+            let statistics = try? await summaryService.statistics(
+                for: period,
+                container: container,
+                currency: currency
+            ),
             !statistics.isEmpty
         else {
             updateSummaryState(.hidden)

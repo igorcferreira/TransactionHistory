@@ -100,11 +100,16 @@ struct SummaryServiceTests {
         // WHEN summarising last week
         let summary = try await Self.summariseLastWeek(service, container: container)
 
-        // THEN the engine's summary is returned, built from the two complete weeks only
-        #expect(summary == MockSummaryEngine.sampleSummary)
+        // THEN the generated overview is kept, with a comparison computed in code
+        #expect(summary.overview == MockSummaryEngine.sampleSummary.overview)
+        #expect(summary.comparison?.contains("more than the previous period") == true)
+        #expect(summary.comparison?.contains("up 50%") == true)
+        // AND a single transaction has no notable pattern, so no hints are kept
+        #expect(summary.hints.isEmpty)
+        // AND the facts come from the two complete weeks only
         let facts = try #require(engine.recorder.facts.first)
         #expect(facts.contains("Period: Last week"))
-        #expect(facts.contains("1 transactions"))
+        #expect(facts.contains("1 transaction "))
         #expect(facts.contains("up 50%"))
         #expect(!facts.contains("999"))
     }
@@ -147,7 +152,7 @@ struct SummaryServiceTests {
         let summary = try await Self.summariseLastWeek(service, container: container)
 
         // THEN the cached summary is returned without generating again
-        #expect(summary == MockSummaryEngine.sampleSummary)
+        #expect(summary.overview == MockSummaryEngine.sampleSummary.overview)
         #expect(engine.recorder.facts.count == 1)
     }
 

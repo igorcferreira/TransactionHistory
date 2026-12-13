@@ -50,8 +50,9 @@ struct GetTransactionsSummaryIntentTests {
         // WHEN building the summary text
         let text = try await intent.summaryText()
 
-        // THEN it is the plain-text version of the generated summary
-        #expect(text == MockSummaryEngine.sampleSummary.plainText)
+        // THEN it is the plain-text summary: one transaction and no previous spending
+        // mean no comparison and no hints, so only the overview remains
+        #expect(text == MockSummaryEngine.sampleSummary.overview)
     }
 
     @Test("summaryText surfaces typed errors")

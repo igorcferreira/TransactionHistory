@@ -141,10 +141,10 @@ struct SpendingStatisticsTests {
 
         // THEN the facts are present and quotable
         #expect(prompt.contains("Period: March 2026"))
-        #expect(prompt.contains("Currency EUR: spent €30.00 across 1 transactions"))
+        #expect(prompt.contains("Currency EUR: spent €30.00 across 1 transaction "))
         #expect(prompt.contains("Previous period: €20.00, up 50%."))
         #expect(prompt.contains("- Coffee: €30.00 (100% of spending), previously €20.00 (up 50%)"))
-        #expect(prompt.contains("- Cafe: €30.00 over 1 transactions"))
+        #expect(prompt.contains("- Cafe: €30.00 over 1 transaction"))
         #expect(!prompt.contains("no previous period"))
     }
 

@@ -17,15 +17,40 @@ protocol SummaryEngine: Sendable {
     func summarise(facts: String) async throws -> TransactionSummary
 }
 
+/// What the model generates: only the prose. The comparison is computed in code afterwards.
+///
+/// `@Generable` makes the model produce this structure directly (guided generation),
+/// so there is no free-form text to parse.
+@Generable
+nonisolated
+private struct GeneratedSummary {
+    @Guide(description: "One or two short sentences describing overall spending and where most money went.")
+    let overview: String
+
+    @Guide(
+        description: "Up to two short hints. Each addresses one notable pattern with one practical action.",
+        .maximumCount(2)
+    )
+    let hints: [String]
+}
+
 /// `SummaryEngine` backed by Apple's on-device `SystemLanguageModel` (FoundationModels).
 struct FoundationModelsSummaryEngine: SummaryEngine {
     private static let instructions = """
         You are a friendly personal finance assistant inside a spending tracker app.
         Summarise the user's spending using ONLY the facts provided.
-        Quote amounts and percentages exactly as written; never calculate or invent numbers.
-        Never add amounts in different currencies together.
+        Quote amounts and percentages exactly as written, with their currency symbol.
+        Never calculate, estimate or invent numbers, targets or goals.
+        Each hint must address exactly one item listed under "Notable patterns" and suggest \
+        one simple, practical action. If the notable patterns are "none", give no hints.
+        Do not compare with the previous period; that is shown separately.
+        If the period is still in progress, do not describe lower spending as a saving.
         Keep the tone positive and non-judgemental, and address the user as "you".
         """
+
+    /// Greedy sampling: the same facts always produce the same summary, which keeps
+    /// the output consistent and makes cached and fresh summaries indistinguishable.
+    private static let options = GenerationOptions(samplingMode: .greedy)
 
     private let model: SystemLanguageModel
 
@@ -42,8 +67,10 @@ struct FoundationModelsSummaryEngine: SummaryEngine {
         let session = LanguageModelSession(model: model, instructions: Self.instructions)
         let response = try await session.respond(
             to: "Summarise this spending:\n\(facts)",
-            generating: TransactionSummary.self
+            generating: GeneratedSummary.self,
+            options: Self.options
         )
-        return response.content
+        // The comparison is filled in by `SummaryService`, from the figures.
+        return TransactionSummary(overview: response.content.overview, comparison: nil, hints: response.content.hints)
     }
 }

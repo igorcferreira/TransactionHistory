@@ -21,6 +21,11 @@ struct SpendingStatistics: Hashable, Sendable {
         let share: Double
         /// Total in the previous period, or `nil` when there is no previous period.
         let previousTotal: Double?
+
+        /// Relative change against the previous period, or `nil` without a meaningful baseline.
+        var change: Double? {
+            SpendingStatistics.change(from: previousTotal, to: total)
+        }
     }
 
     /// Spending at one merchant, within one currency.
@@ -41,6 +46,8 @@ struct SpendingStatistics: Hashable, Sendable {
         let categories: [CategoryShare]
         /// Merchants sorted by total, highest first.
         let topMerchants: [MerchantTotal]
+        /// The merchant with the most purchases (ties broken by total), if any.
+        let mostFrequentMerchant: MerchantTotal?
 
         var average: Double {
             count > 0 ? total / Double(count) : 0
@@ -59,8 +66,22 @@ struct SpendingStatistics: Hashable, Sendable {
     /// Whether the figures include a previous period to compare with.
     let hasPreviousPeriod: Bool
 
+    /// Whether the current period has not finished yet (e.g. the current month),
+    /// which makes comparisons with a full previous period partial.
+    let isInProgress: Bool
+
     var isEmpty: Bool {
         currencies.isEmpty
+    }
+
+    /// The most used currency; the only one after `focused(on:)`.
+    var primary: CurrencyBreakdown? {
+        currencies.first
+    }
+
+    /// Whether the primary currency had spending in the previous period to compare with.
+    var hasComparison: Bool {
+        (primary?.previousTotal ?? 0) > 0
     }
 
     /// Builds statistics from the transactions of the current period and, optionally, the previous one.
@@ -68,24 +89,46 @@ struct SpendingStatistics: Hashable, Sendable {
     init(
         current: [TransactionSnapshot],
         previous: [TransactionSnapshot]?,
+        isInProgress: Bool = false,
         merchantLimit: Int = 3
     ) {
-        let currentByCurrency = Dictionary(grouping: current.filter(\.isSpending), by: \.currency)
-        let previousByCurrency = previous.map { Dictionary(grouping: $0.filter(\.isSpending), by: \.currency) }
+        let currentByCurrency: [String: [TransactionSnapshot]] = Dictionary(
+            grouping: current.filter(\.isSpending),
+            by: \.currency
+        )
+        let previousByCurrency: [String: [TransactionSnapshot]]? = previous.map {
+            Dictionary(grouping: $0.filter(\.isSpending), by: \.currency)
+        }
 
-        self.hasPreviousPeriod = previous != nil
-        self.currencies = currentByCurrency
-            .map { currency, entries in
-                Self.breakdown(
-                    currency: currency,
-                    entries: entries,
-                    previous: previousByCurrency.map { $0[currency] ?? [] },
-                    merchantLimit: merchantLimit
-                )
-            }
-            .sorted { lhs, rhs in
-                lhs.count == rhs.count ? lhs.currency < rhs.currency : lhs.count > rhs.count
-            }
+        let breakdowns: [CurrencyBreakdown] = currentByCurrency.map { currency, entries in
+            Self.breakdown(
+                currency: currency,
+                entries: entries,
+                previous: previousByCurrency.map { $0[currency] ?? [] },
+                merchantLimit: merchantLimit
+            )
+        }
+        let sorted = breakdowns.sorted { lhs, rhs in
+            lhs.count == rhs.count ? lhs.currency < rhs.currency : lhs.count > rhs.count
+        }
+        self.init(currencies: sorted, hasPreviousPeriod: previous != nil, isInProgress: isInProgress)
+    }
+
+    private init(currencies: [CurrencyBreakdown], hasPreviousPeriod: Bool, isInProgress: Bool) {
+        self.currencies = currencies
+        self.hasPreviousPeriod = hasPreviousPeriod
+        self.isInProgress = isInProgress
+    }
+
+    /// Keeps a single currency, so a summary never mixes currencies.
+    /// Uses `currency` when present, otherwise the most used one.
+    func focused(on currency: String?) -> SpendingStatistics {
+        let match = currencies.first { $0.currency == currency } ?? primary
+        return SpendingStatistics(
+            currencies: match.map { [$0] } ?? [],
+            hasPreviousPeriod: hasPreviousPeriod,
+            isInProgress: isInProgress
+        )
     }
 
     // MARK: - Private
@@ -97,13 +140,17 @@ struct SpendingStatistics: Hashable, Sendable {
         merchantLimit: Int
     ) -> CurrencyBreakdown {
         let total = sum(entries)
+        let merchants = merchantTotals(entries)
         return CurrencyBreakdown(
             currency: currency,
             total: total,
             count: entries.count,
             previousTotal: previous.map(sum),
             categories: categories(entries: entries, previous: previous, total: total),
-            topMerchants: merchants(entries: entries, limit: merchantLimit)
+            topMerchants: Array(merchants.prefix(merchantLimit)),
+            mostFrequentMerchant: merchants.max { lhs, rhs in
+                lhs.count == rhs.count ? lhs.total < rhs.total : lhs.count < rhs.count
+            }
         )
     }
 
@@ -128,17 +175,17 @@ struct SpendingStatistics: Hashable, Sendable {
             }
     }
 
-    private static func merchants(entries: [TransactionSnapshot], limit: Int) -> [MerchantTotal] {
+    /// Totals per named merchant, sorted by total, highest first.
+    private static func merchantTotals(_ entries: [TransactionSnapshot]) -> [MerchantTotal] {
         // Blank merchants carry no useful information for the summary.
         let named = entries.filter { !$0.merchant.trimmingCharacters(in: .whitespaces).isEmpty }
         let grouped: [String: [TransactionSnapshot]] = Dictionary(grouping: named, by: \.merchant)
         let totals: [MerchantTotal] = grouped.map { merchant, items in
             MerchantTotal(merchant: merchant, total: sum(items), count: items.count)
         }
-        let sorted = totals.sorted { lhs, rhs in
+        return totals.sorted { lhs, rhs in
             lhs.total == rhs.total ? lhs.merchant < rhs.merchant : lhs.total > rhs.total
         }
-        return Array(sorted.prefix(limit))
     }
 
     private static func sum(_ entries: [TransactionSnapshot]) -> Double {

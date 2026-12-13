@@ -56,6 +56,12 @@ struct SpendingChartView: View {
 /// Its `init` rebuilds the `@Query` predicate whenever `selectedYearMonth` changes,
 /// so the database engine does the filtering instead of in-memory iteration.
 private struct SpendingChartContent: View {
+    /// Restarts the summary when the data or the selected currency changes.
+    private struct SummaryTrigger: Hashable {
+        let content: SpendingChartSignature
+        let currency: String
+    }
+
     @Environment(\.modelContext) private var modelContext
     @Query private var transactions: [CardTransaction]
     @Bindable var viewModel: SpendingChartViewModel
@@ -95,7 +101,7 @@ private struct SpendingChartContent: View {
         .onChange(of: contentSignature) {
             viewModel.aggregate(transactions: transactions)
         }
-        .task(id: contentSignature) {
+        .task(id: SummaryTrigger(content: contentSignature, currency: viewModel.selectedCurrency)) {
             // `.task(id:)` runs on appear and cancels the previous generation when the data changes.
             // Unchanged figures are served from the summary cache, so this does not regenerate needlessly.
             await viewModel.summarise(month: selectedYearMonth, container: modelContext.container)

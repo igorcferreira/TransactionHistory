@@ -32,6 +32,14 @@ struct SpendingChartSummaryTests {
         return container
     }
 
+    /// The mock's summary after grounding: one transaction and no previous spending
+    /// mean no comparison and no notable patterns, so no hints.
+    private static let expectedSummary = TransactionSummary(
+        overview: MockSummaryEngine.sampleSummary.overview,
+        comparison: nil,
+        hints: []
+    )
+
     @Test("summary starts hidden")
     @MainActor
     func initialState() {
@@ -54,11 +62,11 @@ struct SpendingChartSummaryTests {
         // WHEN summarising the month
         await viewModel.summarise(month: month, container: container)
 
-        // THEN the summary is shown, compared with the previous month
-        #expect(viewModel.summaryState == .loaded(MockSummaryEngine.sampleSummary))
+        // THEN the summary is shown, without a comparison as the previous month had no spending
+        #expect(viewModel.summaryState == .loaded(Self.expectedSummary))
         let facts = try #require(engine.recorder.facts.first)
         #expect(facts.contains("Period: \(month.displayTitle)"))
-        #expect(facts.contains("Previous period:"))
+        #expect(facts.contains("No spending in the previous period."))
     }
 
     @Test("revisiting a month reuses the cached summary")
@@ -75,7 +83,7 @@ struct SpendingChartSummaryTests {
         await viewModel.summarise(month: month, container: container)
 
         // THEN the summary is shown without generating it again
-        #expect(viewModel.summaryState == .loaded(MockSummaryEngine.sampleSummary))
+        #expect(viewModel.summaryState == .loaded(Self.expectedSummary))
         #expect(engine.recorder.facts.count == 1)
     }
 

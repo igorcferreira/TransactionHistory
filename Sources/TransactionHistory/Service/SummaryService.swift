@@ -57,7 +57,8 @@ struct SummaryService: Sendable {
         engine.isAvailable
     }
 
-    /// Summarises a predefined calendar interval (used by the Shortcuts / Siri intent).
+    /// Summarises a predefined calendar interval (used by the Shortcuts / Siri intent),
+    /// in the most used currency.
     func createSummary(
         _ interval: SummaryInterval,
         container: ModelContainer,
@@ -72,31 +73,41 @@ struct SummaryService: Sendable {
     }
 
     /// Summarises the transactions in `period.current`, compared with `period.previous` when set.
+    /// Only `currency` is summarised (the most used one when `nil`), so currencies are never mixed.
     func createSummary(
         period: SummaryPeriod,
         periodName: String,
-        container: ModelContainer
+        container: ModelContainer,
+        currency: String? = nil
     ) async throws(SummaryServiceError) -> TransactionSummary {
         // Check availability first, to avoid fetching data that cannot be used.
         guard isAvailable else {
             logger.info("Skipping summary because the language model is unavailable")
             throw .unavailable
         }
-        let statistics = try await statistics(for: period, container: container)
+        let statistics = try await statistics(for: period, container: container, currency: currency)
         return try await createSummary(statistics: statistics, periodName: periodName)
     }
 
-    /// Fetches the period's transactions and computes their statistics.
+    /// Fetches the period's transactions and computes their statistics for a single currency
+    /// (`currency`, or the most used one when `nil` or absent).
     func statistics(
         for period: SummaryPeriod,
-        container: ModelContainer
+        container: ModelContainer,
+        currency: String? = nil,
+        now: Date = Date()
     ) async throws(SummaryServiceError) -> SpendingStatistics {
         let storage = DataStorage(container: container)
         let current = try fetch(in: period.current, from: storage)
         let previous = try period.previous.map { interval throws(SummaryServiceError) in
             try fetch(in: interval, from: storage)
         }
-        return SpendingStatistics(current: current, previous: previous)
+        return SpendingStatistics(
+            current: current,
+            previous: previous,
+            isInProgress: period.current?.contains(now) ?? false
+        )
+        .focused(on: currency)
     }
 
     /// Returns a previously generated summary for these exact facts, without generating one.
@@ -120,6 +131,7 @@ struct SummaryService: Sendable {
         }
 
         let summary = try await generate(statistics: statistics, periodName: periodName)
+            .grounded(in: statistics)
         // Only successful generations are cached, so failures are retried next time.
         await cache.store(summary, for: key)
         return summary
