@@ -56,12 +56,15 @@ struct SpendingChartView: View {
 /// Its `init` rebuilds the `@Query` predicate whenever `selectedYearMonth` changes,
 /// so the database engine does the filtering instead of in-memory iteration.
 private struct SpendingChartContent: View {
+    @Environment(\.modelContext) private var modelContext
     @Query private var transactions: [CardTransaction]
     @Bindable var viewModel: SpendingChartViewModel
+    private let selectedYearMonth: YearMonth
 
     init(viewModel: SpendingChartViewModel, selectedYearMonth: YearMonth) {
         self._transactions = viewModel.createQuery(for: selectedYearMonth)
         self.viewModel = viewModel
+        self.selectedYearMonth = selectedYearMonth
     }
 
     var body: some View {
@@ -77,6 +80,7 @@ private struct SpendingChartContent: View {
                     VStack(spacing: 16) {
                         currencyPicker
                         pieChart
+                        summary
                         summaryList
                     }
                     .padding()
@@ -86,12 +90,25 @@ private struct SpendingChartContent: View {
         .onAppear {
             viewModel.aggregate(transactions: transactions)
         }
-        .onChange(of: transactions) {
+        // Refresh on any change the chart depends on: inserts and deletions, but also edits
+        // to existing rows (e.g. the category picked after a Wallet automation).
+        .onChange(of: contentSignature) {
             viewModel.aggregate(transactions: transactions)
+        }
+        .task(id: contentSignature) {
+            // `.task(id:)` runs on appear and cancels the previous generation when the data changes.
+            // Unchanged figures are served from the summary cache, so this does not regenerate needlessly.
+            await viewModel.summarise(month: selectedYearMonth, container: modelContext.container)
         }
         .onChange(of: viewModel.selectedCurrency) {
             viewModel.rebuildForSelectedCurrency(transactions: transactions)
         }
+    }
+
+    /// Computed during `body`, so reading each row's fields registers SwiftData observation:
+    /// edits to existing transactions re-render the view and change the signature.
+    private var contentSignature: SpendingChartSignature {
+        SpendingChartViewModel.signature(month: selectedYearMonth, transactions: transactions)
     }
 
     @ViewBuilder
@@ -106,6 +123,7 @@ private struct SpendingChartContent: View {
         }
     }
 
+    @ViewBuilder
     private var pieChart: some View {
         Chart(viewModel.categoryTotals) { item in
             SectorMark(
@@ -117,6 +135,19 @@ private struct SpendingChartContent: View {
         .frame(height: 300)
     }
 
+    @ViewBuilder
+    private var summary: some View {
+        switch viewModel.summaryState {
+        case .hidden:
+            EmptyView()
+        case .loading:
+            SpendingSummaryView(summary: nil)
+        case .loaded(let summary):
+            SpendingSummaryView(summary: summary)
+        }
+    }
+
+    @ViewBuilder
     private var summaryList: some View {
         VStack(spacing: 0) {
             ForEach(viewModel.categoryTotals) { item in
