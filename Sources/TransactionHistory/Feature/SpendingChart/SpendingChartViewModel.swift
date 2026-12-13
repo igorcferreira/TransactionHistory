@@ -52,6 +52,17 @@ struct YearMonth: Hashable, Comparable {
     }
 }
 
+/// Everything the spending chart and its summary depend on. Any difference means they must refresh.
+struct SpendingChartSignature: Hashable {
+    struct Row: Hashable {
+        let id: PersistentIdentifier
+        let snapshot: TransactionSnapshot
+    }
+
+    let month: YearMonth
+    let rows: [Row]
+}
+
 /// Aggregates transaction data by category for chart display.
 @Observable
 @MainActor
@@ -88,8 +99,20 @@ final class SpendingChartViewModel {
     /// The currency currently displayed in the chart.
     var selectedCurrency: String = ""
 
+    /// Lifecycle of the AI-generated summary card.
+    enum SummaryState: Equatable {
+        /// Nothing to show: unavailable device, no data, or generation failed.
+        case hidden
+        /// The on-device model is generating the summary.
+        case loading
+        case loaded(TransactionSummary)
+    }
+
     /// Aggregated totals per category, sorted descending by amount.
     private(set) var categoryTotals: [CategoryTotal] = []
+
+    /// State of the AI-generated summary for the selected month.
+    private(set) var summaryState: SummaryState = .hidden
 
     /// The calendar month currently shown in the chart.
     var selectedYearMonth: YearMonth = .current
@@ -107,6 +130,21 @@ final class SpendingChartViewModel {
     /// Whether the user can navigate forward to a later month.
     var canGoToNextMonth: Bool {
         selectedYearMonth < .current
+    }
+
+    private let summaryService: SummaryService
+
+    init(summaryService: SummaryService = SummaryService()) {
+        self.summaryService = summaryService
+    }
+
+    /// Builds the signature of the displayed data: identity plus every field used by
+    /// the chart or the summary (amount, currency, category, merchant, date).
+    static func signature(month: YearMonth, transactions: [CardTransaction]) -> SpendingChartSignature {
+        SpendingChartSignature(
+            month: month,
+            rows: transactions.map { .init(id: $0.persistentModelID, snapshot: TransactionSnapshot($0)) }
+        )
     }
 
     /// Moves back one calendar month.
@@ -157,7 +195,52 @@ final class SpendingChartViewModel {
         buildTotals(from: byCurrency)
     }
 
+    /// Generates a summary of `month` in the selected currency, compared with the month before it.
+    ///
+    /// Cached summaries are shown immediately; otherwise a loading state is shown while generating.
+    /// Failures hide the summary card instead of showing an error: the summary is
+    /// a complement to the chart, which remains fully usable without it.
+    func summarise(month: YearMonth, container: ModelContainer) async {
+        guard summaryService.isAvailable else {
+            summaryState = .hidden
+            return
+        }
+        let period = SummaryPeriod(current: month.dateInterval, previous: month.previous().dateInterval)
+        let periodName = month.displayTitle
+        // Summarise only the currency shown in the chart (the most used one before aggregation).
+        let currency = selectedCurrency.isEmpty ? nil : selectedCurrency
+        guard
+            let statistics = try? await summaryService.statistics(
+                for: period,
+                container: container,
+                currency: currency
+            ),
+            !statistics.isEmpty
+        else {
+            updateSummaryState(.hidden)
+            return
+        }
+
+        // Cache hit: skip the loading state, so revisiting a month does not flicker.
+        if let cached = await summaryService.cachedSummary(statistics: statistics, periodName: periodName) {
+            updateSummaryState(.loaded(cached))
+            return
+        }
+
+        summaryState = .loading
+        let summary = try? await summaryService.createSummary(statistics: statistics, periodName: periodName)
+        updateSummaryState(summary.map(SummaryState.loaded) ?? .hidden)
+    }
+
     // MARK: - Private
+
+    private func updateSummaryState(_ state: SummaryState) {
+        // A newer request (e.g. the month changed) replaced this one; let it own the state.
+        guard !Task.isCancelled else { return }
+        withAnimation {
+            summaryState = state
+        }
+    }
 
     private func buildTotals(from byCurrency: [String: [CardTransaction]]) {
         guard let currencyTransactions = byCurrency[selectedCurrency] else {

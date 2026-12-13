@@ -22,6 +22,14 @@ public struct TransactionHistoryProvider: AppShortcutsProvider, Sendable {
             shortTitle: "Register a purchase",
             systemImageName: "wallet.bifold.fill"
         )
+        AppShortcut(
+            intent: GetTransactionsSummaryIntent(),
+            phrases: [
+                "Get a summary of my transactions recorded on \(.applicationName)"
+            ],
+            shortTitle: "Get summary",
+            systemImageName: "pencil.and.scribble"
+        )
     }
 
     public init() {}

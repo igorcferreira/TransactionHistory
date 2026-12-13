@@ -96,6 +96,35 @@ public struct DataStorage: Sendable {
             throw DataStorageError.fetchFailed
         }
     }
+
+    /// Fetches transactions created within `interval` (all transactions when `nil`)
+    /// as `Sendable` snapshots, so they can safely leave the fetching context.
+    func snapshots(in interval: DateInterval?) throws(DataStorageError) -> [TransactionSnapshot] {
+        let start = ContinuousClock.now
+        var descriptor = FetchDescriptor<CardTransaction>(
+            sortBy: [SortDescriptor(\.createdAt, order: .reverse)]
+        )
+        if let interval {
+            // Half-open range [start, end), matching the chart's month query.
+            let lower = interval.start
+            let upper = interval.end
+            descriptor.predicate = #Predicate { $0.createdAt >= lower && $0.createdAt < upper }
+        }
+        do {
+            let snapshots = try modelContext.fetch(descriptor).map(TransactionSnapshot.init)
+            Self.fetchTimer.record(duration: ContinuousClock.now - start)
+            Self.logger.debug(
+                "Fetched transaction snapshots",
+                metadata: [
+                    "bounded": "\(interval != nil)",
+                    "resultCount": "\(snapshots.count)"
+                ]
+            )
+            return snapshots
+        } catch {
+            throw DataStorageError.fetchFailed
+        }
+    }
 }
 
 private extension DataStorage {
